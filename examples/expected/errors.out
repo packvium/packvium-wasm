@@ -1,0 +1,37 @@
+
+quantity of zero
+  thrown  InvalidRequestError
+  code    invalid_request
+  reason  below_minimum
+  field   /items/0/quantity
+  detail  must be at least 1
+
+an unknown unit
+  thrown  InvalidRequestError
+  code    invalid_request
+  reason  invalid_unit
+  field   /units/length
+  detail  has an unknown unit "furlong"
+
+a missing dimension
+  thrown  InvalidRequestError
+  code    invalid_request
+  reason  missing_field
+  field   /items/0/dimensions/height
+  detail  is required
+
+a fixed placement outside the box
+  thrown  FixedPlacementError
+  code    invalid_fixed_placement
+  reason  cannot_hold
+  field   /fixed_placements
+  detail  outside_container: mug#1
+
+an unimplemented combination
+  thrown  UnsupportedFeatureError
+  code    unsupported_feature
+  fields  container.pallet_overhang_limit+axles
+
+malformed JSON text
+  thrown  Error: serialization error: EOF while parsing a list at line 1 column 11
+  code    invalid_input

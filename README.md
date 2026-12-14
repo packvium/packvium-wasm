@@ -63,10 +63,10 @@ document every Packvium engine reads and writes; this package is the Rust engine
 WebAssembly, so its answers are the Rust engine's own.
 
 Each placement carries a `placement_id` that a later request's `fixed_placements` can quote to
-pin exactly that box. Under every objective but `shipping_cost` and `lowest_landed_cost` the
-result also states `optimality.lower_bound`: a complete answer that attains it reports
-`optimal`, which proves no packing obeying the request's rules scores better, and any other
-carries the gap to the bound.
+pin exactly that box. Under every built-in objective the result also states
+`optimality.lower_bound`, except for a made-to-measure container. A complete answer that
+attains it reports `optimal`, which proves no packing obeying the request's rules scores
+better, and any other answer carries the gap to the bound.
 
 ## Using it in your project
 
@@ -87,7 +87,8 @@ Rules that most projects need on day one:
 - Support is not required by default: `minimum_support_ratio` is 0, so an item may rest on
   nothing above the container floor, and the result then says so in `warnings`
   (`unsupported_placements: N placement(s) rest on nothing above the container floor; ...`).
-  To require support, set it above 0: `configuration: { minimum_support_ratio: 0.75 }` for three quarters of the base.
+  To require support, set it above 0:
+  `configuration: { minimum_support_ratio: 0.75 }` asks for three quarters of the base.
 - Set an `effort_budget` for any answer you store or show twice. See
   [Getting the same answer every time](#getting-the-same-answer-every-time).
 
@@ -108,14 +109,26 @@ try {
 }
 ```
 
-`InvalidRequestError` (a `RangeError`) carries `code`, `reason`, `field` (a JSON Pointer) and
-`detail`. `FixedPlacementError`, its subclass, is a fixed placement that is malformed or cannot
-hold; `UnsupportedFeatureError` lists the `fields` this engine does not implement yet; text
-`packJson()` cannot parse is an `Error` with code `invalid_input`. A request that is valid but does
-not fit completely is not an error: the result lists what was left out, and why, in
-`unpacked_items`. [`examples/errors.mjs`](examples/errors.mjs) shows each case.
+The classes:
 
-The commerce functions report a malformed document or request as a `CommerceInputError`.
+- `InvalidRequestError` (a `RangeError`) carries `code`, `reason`, `field` (a JSON Pointer) and
+  `detail`.
+- `FixedPlacementError`, its subclass with code `invalid_fixed_placement`, is a fixed placement
+  that is malformed or cannot hold.
+- `UnsupportedFeatureError` lists the `fields` this engine does not implement yet.
+- `CommerceInputError` is a commerce document or request the contract does not define.
+- Text `packJson()` cannot parse is a plain `Error` with code `invalid_input`.
+
+A request that breaks several rules reports the first one, in a fixed order that every engine
+shares: an unsupported field first, then `units`, `output`, `currency`, `configuration`, the
+items, the containers and the fixed placements. The order does not depend on how the request
+was written.
+
+A request that is valid but does not fit completely is no error. The result lists what was
+left out, and why, in `unpacked_items`. [`examples/errors.mjs`](examples/errors.mjs) shows each
+case.
+[ERRORS.md](https://github.com/packvium/packvium-wasm/blob/main/docs/ERRORS.md)
+has every reason, the full rule order and the handling patterns.
 
 ## Checking a result
 
@@ -148,6 +161,24 @@ as a fuse. `result.algorithm.time_limit_reached` tells you when the clock decide
 exactly its budget reads `complete`, and `termination.any_start_truncated` says whether the
 budget cut a start that might have won.
 
+## Solver profiles
+
+`configuration.solver_profile` picks how hard the search tries. Without one, the engine runs
+`balanced`. Over JSON every profile starts from `time_limit_ms` 1000 and eight orderings, and
+this engine (the Rust one) then adjusts the number of orderings per profile:
+
+| Profile | Orderings it runs | Use it when |
+| --- | --- | --- |
+| `fast` | 1 | You need an answer in milliseconds, for example at checkout |
+| `balanced` | up to 6 | Most work. This is the default |
+| `quality` | at least 12, plus a beam over container plans | You can wait for a better arrangement |
+| `exact_small` | up to 4 | The order is small and you want a proof when one exists |
+
+An order of at most `exact_item_limit` items (7 by default) also gets an exact search, under
+every profile.
+[GUIDE.md](https://github.com/packvium/packvium-wasm/blob/main/docs/GUIDE.md#choosing-a-solver-profile)
+compares the profiles across all engines.
+
 ## Browsers, bundlers and Node
 
 The package has two entry points, chosen by `package.json`'s `exports` conditions:
@@ -162,11 +193,17 @@ The package has two entry points, chosen by `package.json`'s `exports` condition
 `init()` also accepts a loader function, for a runtime that can do neither: it must return the
 generated module's namespace, already initialized, or one whose `default` export initializes it.
 
-## Quotes, policy and catalog versions
+## Pricing a shipment
 
-`commerce` provides the same deterministic commercial/control-plane API as every other
-Packvium package: `quote()`, `evaluatePolicy()` and `catalogVersionInfo()`, all over one
-document you supply, with no server round-trip:
+Packvium prices a shipment in two separate ways. `commerce.quote` answers what a parcel costs
+with one carrier. A container `rate_table` lets the packer choose the boxes the carrier bills
+least for. A checkout usually does both: it packs with a rate table, then quotes the parcels.
+
+### Quotes, policy and catalog versions
+
+`commerce` provides the same deterministic commercial and control-plane API as every other
+Packvium package: `quote()`, `evaluatePolicy()` and `catalogVersionInfo()`. Each works over one
+document you supply, with no server round-trip, and is awaited after `init()`:
 
 ```js
 import { commerce } from '@packvium/browser';
@@ -186,8 +223,67 @@ const quote = await commerce.quote(commerceDocument, {
 console.log(quote.quote.total_minor);
 ```
 
-The full contract (document format, every result shape, all rejection codes) is
-[COMMERCE-API.md](https://github.com/packvium/packvium-wasm/blob/main/docs/COMMERCE-API.md).
+A refusal such as `tariff_not_found` comes back as `status: "rejected"` in the answer.
+A document the contract does not define throws `CommerceInputError`.
+
+### Choosing boxes by carrier charge
+
+Give every container a `rate_table` (ascending `weight_brackets_g` and one `prices_minor` each)
+and set `objective: 'lowest_landed_cost'` with a dimensional-weight divisor. From
+[`objectives.mjs`](examples/objectives.mjs):
+
+```js
+// `box`, `widgets` and `dimensionalWeight` are defined at the top of examples/objectives.mjs.
+const rated = (id, side, currency, prices) => box(id, side,
+  { rate_table: { currency, weight_brackets_g: [6000, 20000], prices_minor: prices } });
+const quoted = await pack({
+  units: { length: 'mm' },
+  currency: 'EUR',
+  configuration: { objective: 'lowest_landed_cost', ...dimensionalWeight,
+    effort_budget: { max_candidates_evaluated: 1000000 }, time_limit_ms: 60000 },
+  items: widgets,
+  containers: [rated('snug', '300', 'EUR', [2400, 3100]), rated('roomy', '400', 'EUR', [900, 1500])],
+});
+```
+
+The roomy box wins with a charge of 1500 in `score[1]`, although it bills more dimensional
+weight, because the snug box's first bracket is steep. The request's `currency` comes back in
+the result and is never converted.
+
+Every amount is an exact integer in minor units, at most 2^53 - 1.
+[GUIDE.md](https://github.com/packvium/packvium-wasm/blob/main/docs/GUIDE.md#pricing-a-shipment)
+compares the two ways and the three cost objectives.
+[COMMERCE-API.md](https://github.com/packvium/packvium-wasm/blob/main/docs/COMMERCE-API.md)
+is the full contract: the document format, every result shape and all rejection codes.
+
+## Packaging that is not a rigid box
+
+Three container fields change what "fits" means. This engine implements all three.
+[GUIDE.md](https://github.com/packvium/packvium-wasm/blob/main/docs/GUIDE.md#packaging-that-is-not-a-rigid-box)
+has the full rules and the combinations each one refuses.
+
+### Pallet overhang
+
+`pallet_overhang_limit: { length, width }` lets a load pass the deck by up to `length` at each
+end and `width` at each side. Placements are measured from the corner of the overhang zone,
+so on a deck with a 50 mm limit the deck itself starts at (50, 50). Only the deck carries
+weight, and the result's `achieved_dimensions` is the deck grown by the overhang used.
+[`objectives.mjs`](examples/objectives.mjs) puts a 1250 x 850 mm crate on a 1200 x 800 pallet.
+
+### Bags
+
+`deformable_boundary` describes a mailer or bag whose sheets fold around the load. Its `kind`
+is `flat_bag` or `gusseted_bag`, the latter with a `side_gusset_depth`, a
+`bottom_gusset_depth`, or both. A bag with a bottom gusset may also stand on it, with
+`orientation: 'standing'`. [`shapes.mjs`](examples/shapes.mjs) fits more books into a mailer
+once it has side gussets.
+
+### Boxes cut to size
+
+`made_to_measure` turns a container into a packaging machine: `inner_dimensions` is the
+largest box it can cut, and each packed container is cut for its load on the `minimum` and
+`increment` grid. The result reports the cut size and a `made_to_measure` block with its cost
+and tare weight. No optimality bound is stated for such a request.
 
 ## Examples
 
@@ -202,13 +298,19 @@ and execute without a project around it.
 | [`errors.mjs`](examples/errors.mjs) | What a refused request looks like across WebAssembly: the error class, and its code, reason, field and detail. |
 | [`commerce.mjs`](examples/commerce.mjs) | Quote a shipment in the browser with no server round-trip. |
 | [`shapes.mjs`](examples/shapes.mjs) | Items that are not their box: complementary wedges sharing one crate as `convex_hull`, two copies of one wedge paired by a signed rotation (`-L-W+H`), a cushion that compresses under load until the crush limit refuses it, and a mailer that takes more books once it has side gussets. |
+| [`rebalancing.mjs`](examples/rebalancing.mjs) | `rebalanceWeight` evening out payload between packed crates, the moves it made, and `maxMoves`. |
 
 ```bash
 node examples/basic.mjs
 ```
 
-All six run unchanged in Node and, through a bundler, in a browser: they import
+All seven run unchanged in Node and, through a bundler, in a browser: they import
 `@packvium/browser` by name and let the package pick its entry point.
+
+[`browser/index.html`](examples/browser/index.html) is the same work in a real web page. It
+loads the module, packs an order, validates the result and renders the placements as a table.
+Serve the package directory over HTTP, for example `python3 -m http.server`, and open
+`/examples/browser/`. A page opened from `file://` cannot fetch the `.wasm` file.
 
 ## Documentation
 
@@ -220,6 +322,13 @@ The documentation is in the source repository, not in the npm package.
 | [PUBLIC-API.md](https://github.com/packvium/packvium-wasm/blob/main/docs/PUBLIC-API.md) | Inputs, outputs and status semantics. |
 | [UNITS-AND-NUMERICS.md](https://github.com/packvium/packvium-wasm/blob/main/docs/UNITS-AND-NUMERICS.md) | Units, accepted input forms, rounding policy. |
 | [COMMERCE-API.md](https://github.com/packvium/packvium-wasm/blob/main/docs/COMMERCE-API.md) | The commercial/control-plane contract. |
+| [GUIDE.md](https://github.com/packvium/packvium-wasm/blob/main/docs/GUIDE.md) | Solver profiles, pricing, non-rigid packaging and plan revisions, by task. |
+| [ERRORS.md](https://github.com/packvium/packvium-wasm/blob/main/docs/ERRORS.md) | The errors a malformed request gets, and how to handle them. |
+| [UPGRADING.md](https://github.com/packvium/packvium-wasm/blob/main/docs/UPGRADING.md) | What can change for a caller in each 1.x release, and what to do. |
+
+Plan revisions are not part of this package. `@packvium/engine/revisions.js` has them, and
+[GUIDE.md](https://github.com/packvium/packvium-wasm/blob/main/docs/GUIDE.md#revising-a-plan)
+describes them.
 
 The constraint reference and the benchmarks are at [packvium.com](https://packvium.com).
 
@@ -244,13 +353,13 @@ Pick the package for your stack; mixing them in one system is safe.
 
 | Package | Install | Source |
 | --- | --- | --- |
-| Python — [`packvium`](https://pypi.org/project/packvium/) | `pip install packvium` | [packvium-python](https://github.com/packvium/packvium-python) |
-| PHP — [`packvium/packvium`](https://packagist.org/packages/packvium/packvium) | `composer require packvium/packvium` | [packvium-php](https://github.com/packvium/packvium-php) |
-| Rust — [`packvium`](https://crates.io/crates/packvium) | `packvium = "1.12"` | [packvium-rust](https://github.com/packvium/packvium-rust) |
-| Node.js — [`@packvium/engine`](https://www.npmjs.com/package/@packvium/engine) | `npm install @packvium/engine` | [packvium-node](https://github.com/packvium/packvium-node) |
-| Browser / WebAssembly — [`@packvium/browser`](https://www.npmjs.com/package/@packvium/browser) | `npm install @packvium/browser` | [packvium-wasm](https://github.com/packvium/packvium-wasm) |
-| PHP FFI bridge — [`packvium/native-bridge`](https://packagist.org/packages/packvium/native-bridge) | `composer require packvium/native-bridge` | [packvium-php-bridge](https://github.com/packvium/packvium-php-bridge) |
-| Python native selector — `packvium-native` | from source until the native wheels ship | [packvium-python-adapter](https://github.com/packvium/packvium-python-adapter) |
+| Python: [`packvium`](https://pypi.org/project/packvium/) | `pip install packvium` | [packvium-python](https://github.com/packvium/packvium-python) |
+| PHP: [`packvium/packvium`](https://packagist.org/packages/packvium/packvium) | `composer require packvium/packvium` | [packvium-php](https://github.com/packvium/packvium-php) |
+| Rust: [`packvium`](https://crates.io/crates/packvium) | `packvium = "1.13"` | [packvium-rust](https://github.com/packvium/packvium-rust) |
+| Node.js: [`@packvium/engine`](https://www.npmjs.com/package/@packvium/engine) | `npm install @packvium/engine` | [packvium-node](https://github.com/packvium/packvium-node) |
+| Browser / WebAssembly: [`@packvium/browser`](https://www.npmjs.com/package/@packvium/browser) | `npm install @packvium/browser` | [packvium-wasm](https://github.com/packvium/packvium-wasm) |
+| PHP FFI bridge: [`packvium/native-bridge`](https://packagist.org/packages/packvium/native-bridge) | `composer require packvium/native-bridge` | [packvium-php-bridge](https://github.com/packvium/packvium-php-bridge) |
+| Python native selector: [`packvium-native`](https://pypi.org/project/packvium-native/) | `pip install 'packvium-native[native]'` | [packvium-python-adapter](https://github.com/packvium/packvium-python-adapter) |
 
 ## Contributing
 
@@ -268,7 +377,7 @@ CodeMeta form.
 @software{packvium_wasm,
   author  = {{Packvium contributors}},
   title   = {Packvium for browsers},
-  version = {1.12.0},
+  version = {1.13.0},
   license = {MIT},
   url     = {https://packvium.com}
 }
