@@ -1,0 +1,17 @@
+
+cart {"mug":2}
+  small  2 item(s), 644 minor units
+  shipping: 644 minor units
+
+cart {"mug":6,"cookbook":4,"kettle":4}
+  large  12 item(s), 3663 minor units
+  large  2 item(s), 3663 minor units
+  shipping: 7326 minor units
+
+cart {"mug":1,"floor-lamp":1}
+  small  1 item(s), 644 minor units
+  shipping: 644 minor units
+  floor-lamp ships separately: it fits none of the cartons
+
+cart {"mug":0}
+  mark the input at /items/0/quantity: must be at least 1

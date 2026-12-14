@@ -1,0 +1,8 @@
+status: ok
+billed weight: 5400 g (the greater of actual and dimensional)
+base charge:   2430
+fuel:          292
+accessorials:  [["liftgate",250]]
+total:         2972 minor units
+
+priced by tariff version 1

@@ -4,6 +4,30 @@ What changed in `@packvium/browser` on npm, release by release. The format follo
 [Keep a Changelog](https://keepachangelog.com/1.1.0/) and this project adheres to
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.13.0]
+
+The browser build on the 1.13.0 core, with a page that loads it.
+
+### Added
+
+- **`examples/browser/`, a web page that loads the module,** packs an order, validates it and
+  shows the placements. Serve the package directory over HTTP to open it.
+- **A `rebalancing` example,** and `docs/GUIDE.md`, `docs/UPGRADING.md` and `docs/ERRORS.md` in
+  the package.
+
+### Changed
+
+- **A number with a fractional part, or one past 2^53 − 1, in a policy predicate `value` or in
+  `request.context`** is refused with `expected an exact integer` at its path. A malformed quote
+  `tariff_version` or `as_of` is an input error, not `tariff_not_found`.
+- **Under `balanced` the engine tries one more start** that keeps the leftover floor area small,
+  and uses it only when it beats every other start.
+
+### Fixed
+
+- **`compressible` items were stacked as rigid blocks under `quality`,** and a later block could
+  become the second supporter of a `single` ground-contact plank. `validate` refused both.
+
 ## [1.12.0]
 
 The browser build on the 1.12.0 core.

@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Packvium in the browser</title>
+  <!--
+    Serve the package directory over HTTP and open this page:
+
+        python3 -m http.server 8080
+        open http://localhost:8080/examples/browser/
+
+    A page opened from file:// cannot fetch the .wasm file.
+    With a bundler, drop the import map and import '@packvium/browser' as usual.
+  -->
+  <script type="importmap">
+    { "imports": { "@packvium/browser": "../../src/index.js" } }
+  </script>
+  <style>
+    body { font: 15px/1.4 system-ui, sans-serif; margin: 2rem; max-width: 48rem; }
+    table { border-collapse: collapse; }
+    th, td { border: 1px solid #ccc; padding: 0.25rem 0.6rem; text-align: left; }
+    td.number { text-align: right; font-variant-numeric: tabular-nums; }
+  </style>
+</head>
+<body>
+  <h1>Packvium in the browser</h1>
+  <p>Status: <strong id="status">loading the engine</strong></p>
+  <p>Validation: <strong id="validation">pending</strong></p>
+  <div id="output" data-state="loading"></div>
+  <script type="module" src="main.js"></script>
+</body>
+</html>

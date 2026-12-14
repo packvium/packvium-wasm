@@ -1,0 +1,16 @@
+objective -- the same widgets, two boxes on offer
+  default        roomy  score [0,1,150,875000,250000]
+                 not_proven, lower bound [0,1,150,703703]
+  lowest_cost    roomy  score [0,150,1,875000,250000]
+                 not_proven, lower bound [0,150,1,703703]
+  shipping_cost  snug   score [0,43200000000,1,703703,333333]
+                 not_proven, lower bound [0,43200000000,1,703703,125000]
+  landed, in EUR roomy  score [0,1500,1,875000,250000], prices in EUR
+
+constraints -- what may not happen
+  keep_upright       pole#1: rotation_restricted (proven)
+  incompatible_tags  shelf#1: flour
+  incompatible_tags  shelf#2: bleach
+  max_top_load       column#1: egg-crate under rice-sack
+  max_top_load       column#2: rice-sack
+  pallet_overhang    pallet#1: 0.903529 of the crate on the deck, load 1250 x 850 mm
