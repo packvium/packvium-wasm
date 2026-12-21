@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 
 import { createApi } from '../src/api.js';
+import { InvalidRequestError } from '../src/errors.js';
 import { commerce, init, pack, packJson, rebalanceWeight } from '../src/index.js';
 
 // The real `pkg/packvium_wasm.js` is produced by `wasm-pack build` from a Rust
@@ -136,4 +137,16 @@ test('a failed init() is not cached: the next call loads again and can succeed',
   assert.equal(attempts, 2, 'the retry must start a new load rather than replay the failure');
   await api.pack({});
   assert.equal(attempts, 2, 'a successful load is still cached');
+});
+
+test('pack refuses an infinity or NaN before the module sees the request', async () => {
+  // JSON.stringify writes all three as null, and a null quantity reached the module as a request.
+  let sent = 0;
+  const api = createApi(() => Promise.resolve({ pack_json: () => { sent += 1; return '{}'; } }));
+  for (const quantity of [Infinity, -Infinity, NaN]) {
+    await assert.rejects(api.pack({ items: [{ id: 'a', quantity }], containers: [] }), (error) =>
+      error instanceof InvalidRequestError && error.reason === 'invalid_value'
+      && /\/items\/0\/quantity must be a finite number/.test(error.message));
+  }
+  assert.equal(sent, 0);
 });

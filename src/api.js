@@ -9,12 +9,22 @@
  * no bundler ever has to be told what to do with `node:fs`.
  */
 
-import { MalformedResult, fromWasm } from './errors.js';
-import { parseExact, stringifyExact } from './exact-json.js';
+import { InvalidRequestError, MalformedResult, fromWasm } from './errors.js';
+import { nonFinitePointer, parseExact, stringifyExact } from './exact-json.js';
 
 const MAX_U32 = 0xffffffff;
 
 /** The module's answer, or the refusal it raised as the class `@packvium/engine` throws. */
+/**
+ * JSON text holds no infinity and no NaN, so a request holding one cannot reach the module as
+ * itself, and `JSON.stringify` would send it as a different request. This package has no rule
+ * table of its own, so it refuses it as the pointer-less `invalid_value`.
+ */
+function refuseNonFinite(request) {
+  const pointer = nonFinitePointer(request);
+  if (pointer !== null) throw new InvalidRequestError('invalid_value', '', `${pointer} must be a finite number`);
+}
+
 function answered(call) {
   try {
     return call();
@@ -50,6 +60,7 @@ export function createApi(defaultLoader) {
   }
 
   async function pack(request) {
+    refuseNonFinite(request);
     const wasm = await init();
     // A weight's `ticks` past 2^53 - 1 arrives as an exact `BigInt` (R19-01).
     return parseExact(answered(() => wasm.pack_json(stringifyExact(request))));
