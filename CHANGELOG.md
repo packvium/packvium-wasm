@@ -4,6 +4,11 @@ What changed in `@packvium/browser` on npm, release by release. The format follo
 [Keep a Changelog](https://keepachangelog.com/1.1.0/) and this project adheres to
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.14.0]
+
+Rebuilt from packvium-rust 1.14.0: the same numeric guards (seed range, 1,000,000 units in all,
+the billing ceiling), exact number reading, and cheaper `lowest_cost` answers. No API change.
+
 ## [1.13.0]
 
 The browser build on the 1.13.0 core, with a page that loads it.
