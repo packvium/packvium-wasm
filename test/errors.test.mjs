@@ -161,3 +161,16 @@ test('the real module throws typed errors', async (t) => {
     (error) => error instanceof browser.InvalidRequestError && error.field === '/items',
   );
 });
+
+test('the declared fixed-placement reasons are the ones the core raises', {
+  skip: !existsSync(CORE) && outsideTheWorkspace,
+}, () => {
+  const source = readFileSync(new URL('fixed.rs', CORE), 'utf8');
+  const raisedReasons = [...source.matchAll(/(?:reason: |fixed_placement\(\s*)"(\w+)"/g)].map((m) => m[1]);
+  const declarations = readFileSync(new URL('../src/index.d.ts', import.meta.url), 'utf8');
+  const declared = declarations.match(/class FixedPlacementError[^}]*?readonly reason: ([^;]+);/)[1];
+  assert.deepEqual(
+    [...declared.matchAll(/'(\w+)'/g)].map((m) => m[1]).sort(),
+    [...new Set(raisedReasons)].sort(),
+  );
+});
