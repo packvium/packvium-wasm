@@ -377,7 +377,7 @@ CodeMeta form.
 @software{packvium_wasm,
   author  = {{Packvium contributors}},
   title   = {Packvium for browsers},
-  version = {1.14.0},
+  version = {1.14.1},
   license = {MIT},
   url     = {https://packvium.com}
 }

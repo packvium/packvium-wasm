@@ -4,6 +4,12 @@ What changed in `@packvium/browser` on npm, release by release. The format follo
 [Keep a Changelog](https://keepachangelog.com/1.1.0/) and this project adheres to
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.14.1]
+
+Rebuilt from packvium-rust 1.14.1: loads of one item type use fewer or cheaper boxes, an item
+turned no taller than its `nesting_height` no longer crashes the solver, and `max_restarts` is a
+limit again. No API change.
+
 ## [1.14.0]
 
 Rebuilt from packvium-rust 1.14.0: the same numeric guards (seed range, 1,000,000 units in all,

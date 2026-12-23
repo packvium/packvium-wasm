@@ -78,11 +78,11 @@ export class InvalidRequestError extends RangeError {
   constructor(reason: InvalidRequestReason, field: string, detail: string);
 }
 
-/** The request's fixed placements are malformed or cannot all hold; refused before any search. */
+/** The request's fixed placements are malformed (`reason` `malformed`), name a value outside its rule (`invalid_value`) or cannot all hold (`cannot_hold`); refused before any search. */
 export class FixedPlacementError extends InvalidRequestError {
   readonly code: 'invalid_fixed_placement';
-  readonly reason: 'malformed' | 'cannot_hold';
-  constructor(detail: string, reason?: 'malformed' | 'cannot_hold', field?: string);
+  readonly reason: 'malformed' | 'invalid_value' | 'cannot_hold';
+  constructor(detail: string, reason?: 'malformed' | 'invalid_value' | 'cannot_hold', field?: string);
 }
 
 /**
