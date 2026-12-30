@@ -4,6 +4,12 @@ What changed in `@packvium/browser` on npm, release by release. The format follo
 [Keep a Changelog](https://keepachangelog.com/1.1.0/) and this project adheres to
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.15.0]
+
+Rebuilt from packvium-rust 1.15.0: an order whose `effort_budget` ran out is finished instead of
+left with units behind, a made-to-measure box is filled under a small budget, and the block solver
+reports `top_load`. A fraction with more than 4,300 digits on a side is refused. No API change.
+
 ## [1.14.1]
 
 Rebuilt from packvium-rust 1.14.1: loads of one item type use fewer or cheaper boxes, an item
